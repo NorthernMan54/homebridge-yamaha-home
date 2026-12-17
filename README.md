@@ -26,7 +26,7 @@ sudo npm install -g homebridge-yamaha-home
 - expected_devices - Maximum number of accessories created, defaults to 100
 - discovery_timeout - How long to stay in discovery mode, defaults to 30
 - radio_presets - Create a switch for each radio preset, defaults to false ( true/false )
-- preset_num - Names the switch the number of the preset, defaults to false ( true/false ). Otherwise the name is the frequency. ( useful with Siri and Alexa )
+- preset_num - Names the switch the number of the preset, defaults to false ( true/false ). Otherwise the name is the frequency, as a whole number unless two stations share it. ( useful with Siri and Alexa )
 - zone - Zone name
 - zone_controllers_only_for - A list of zone names for which an accessory is to be created. If no value for this key is provided, then accessories for all available zones are created.
 - zone_name_map - Pass an object with old zone name as key and new zone name as value. Useful to control zone names with older receviers, which don’t allow renaming zones.
