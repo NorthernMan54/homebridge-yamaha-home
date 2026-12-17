@@ -3,7 +3,7 @@
 // const debug = require('debug')('yamaha-home');
 const Yamaha = require('yamaha-nodejs');
 const bonjour = require('bonjour')();
-const ip = require('ip');
+const { isIPv4 } = require('node:net');
 
 const CachedYamaha = require('./CachedYamaha'); // Import CachedYamaha
 const YamahaZone = require('./YamahaZone.js');
@@ -162,7 +162,7 @@ class YamahaAVRPlatform {
     const logDetail = this.searchingAgain ? this.log.debug : this.log;
     logDetail.call(this.log, 'Taking a look at:', service.name, service.addresses);
 
-    const ipv4Address = service.addresses?.find(ip.isV4Format);
+    const ipv4Address = service.addresses?.find(address => isIPv4(address));
     if (ipv4Address) {
       service.host = ipv4Address;
     }
