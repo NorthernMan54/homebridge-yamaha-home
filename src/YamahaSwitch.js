@@ -11,7 +11,7 @@ class YamahaSwitch {
 
     this.nameSuffix = this.config['name_suffix'] || ' Speakers';
     this.zone = this.config['zone'] || 1;
-    this.name = `Preset ${parseInt(name).toString()}`;
+    this.name = `Preset ${name}`;
     this.serviceName = name + this.nameSuffix;
     this.setMainInputTo = this.config['setMainInputTo'];
     this.playVolume = this.config['play_volume'];
@@ -83,15 +83,13 @@ class YamahaSwitch {
             setTimeout(() => {
               switchService.setCharacteristic(this.api.hap.Characteristic.On, 0);
             }, 5 * 1000);
-
-            callback(null);
           } catch (error) {
             this.log('Error setting Yamaha switch:', error);
             callback(error);
+            return;
           }
-        } else {
-          callback(null);
         }
+        callback(null);
       });
 
     return accessory;
