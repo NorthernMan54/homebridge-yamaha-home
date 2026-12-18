@@ -86,6 +86,7 @@ module.exports = class YamahaParty {
           }
         } catch (error) {
           this.log.error('Error setting Party mode:', error);
+          throw error; // let HomeKit know the change failed
         }
       });
 

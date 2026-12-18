@@ -22,7 +22,7 @@ class YamahaInputService {
     this.gapVolume = this.maxVolume - this.minVolume; // Used in getStatus for volume percentage calculation
     // this.showInputName = this.config["show_input_name"] || "no"; // Not used
     this.setInputTo = this.config['setInputTo'] || this.setMainInputTo; // Used for setting input in onSet
-    this.setScene = this.config['set_scene'] || {}; // Used in onSet for scene configuration
+    this.setScene = this.config['set_scene']; // Used in onSet for scene configuration
 
     this.log(`Adding Input Switch ${name}`);
     return this.getAccessory();
@@ -38,7 +38,13 @@ class YamahaInputService {
     } else {
       accessory = this.accessories.find(accessory => accessory.UUID === uuid);
     }
-    accessory.context = { yamaha: this.yamaha, zone: this.zone, updateStatus: [] };
+    accessory.context = {
+      yamaha: this.yamaha,
+      zone: this.zone,
+      updateStatus: [],
+      setInputTo: this.setInputTo,
+      setScene: this.setScene,
+    };
     this.getServices(accessory);
     return accessory;
   }
@@ -80,7 +86,9 @@ class YamahaInputService {
         if (on) {
           debug('Setting Input', this.setInputTo);
           await this.yamaha.powerOn();
-          await this.yamaha.setMainInputTo(this.setInputTo);
+          if (this.setInputTo) {
+            await this.yamaha.setMainInputTo(this.setInputTo);
+          }
 
           if (this.setScene) {
             await this.yamaha.SendXMLToReceiver(
@@ -97,17 +105,40 @@ class YamahaInputService {
     return [informationService, inputSwitchService];
   }
 
+  // The switch is on when the receiver is on and its current input (and scene, if the
+  // receiver reports one) match what the switch is configured to set.
+  static async isSwitchActive({ yamaha, setInputTo, setScene }) {
+    if (!await yamaha.isOn()) {
+      return false;
+    }
+    const normalize = v => String(v).replace(/^scene\s*/i, '').trim().toLowerCase();
+    let matched = false;
+    if (setInputTo) {
+      if (String(await yamaha.getCurrentInput()).trim().toLowerCase() !== String(setInputTo).trim().toLowerCase()) {
+        return false;
+      }
+      matched = true;
+    }
+    if (setScene) {
+      // The receiver does not always report the active scene; fall back to the input match alone.
+      const info = await yamaha.getBasicInfo();
+      const current = info?.YAMAHA_AV?.Main_Zone?.[0]?.Basic_Status?.[0]?.Scene?.[0]?.Scene_Sel?.[0];
+      if (current !== undefined) {
+        return normalize(current) === normalize(setScene);
+      }
+    }
+    return matched;
+  }
+
   async getStatus(accessory) {
     for (const service of accessory.services) {
       try {
         let value;
         switch (service.UUID) {
           case this.api.hap.Service.Switch.UUID:
-            value = (await accessory.context.yamaha.isOn() ? await accessory.context.yamaha.getCurrentInput() : 'false');
-            // value = await accessory.context.yamaha.getCurrentInput();
-            // console.log('Input', value, service.displayName, service.displayName.includes(value));
-            service.getCharacteristic(this.api.hap.Characteristic.On).updateValue(service.displayName.includes(value));
-            debug('Status update %s Switch service %s to %s', service.displayName, accessory.context.zone, service.displayName.includes(value));
+            value = await YamahaInputService.isSwitchActive(accessory.context);
+            service.getCharacteristic(this.api.hap.Characteristic.On).updateValue(value);
+            debug('Status update %s Switch service %s to %s', service.displayName, accessory.context.zone, value);
             break;
 
           case this.api.hap.Service.Fan.UUID: {

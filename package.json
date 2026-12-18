@@ -3,6 +3,11 @@
   "version": "0.2.1",
   "description": "Control your Yamaha AVR",
   "main": "src/index.js",
+  "files": [
+    "src/**/*.js",
+    "!src/**/*.test.js",
+    "sampleconfig.json"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/NorthernMan54/homebridge-yamaha-home.git"
