@@ -108,7 +108,9 @@ class YamahaAVRPlatform {
         this.discoveryFinished = true;
         this.browser.stop();
         // ignore max-length on next line
-        this.log.success(`Discovery finished, found ${this.receiverCount} Yamaha AVR's and creating ${this.newReceivers.length} new HomeKit accessories.  Total accessories: ${this.accessories.length}`);
+        this.log.success(
+          `Discovery finished, found ${this.receiverCount} Yamaha AVR's and creating ${this.newReceivers.length} new HomeKit accessories.  Total accessories: ${this.accessories.length}`,
+        );
         this.registerNewReceivers();
         this.statusTimer = setInterval(async () => {
           // debug('Checking status', this.accessories.length);
