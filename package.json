@@ -1,6 +1,6 @@
 {
   "name": "homebridge-yamaha-home",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Control your Yamaha AVR",
   "main": "src/index.js",
   "files": [
