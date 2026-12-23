@@ -29,3 +29,4 @@ node_modules
 /test/hbConfig/accessories
 /test/hbConfig/persist
 /test/hbConfig/backups
+.uix-secrets

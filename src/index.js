@@ -3,8 +3,7 @@
 // const debug = require('debug')('yamaha-home');
 const Yamaha = require('yamaha-nodejs');
 const bonjour = require('bonjour')();
-const ip = require('ip');
-const process = require('process');
+const { isIPv4 } = require('node:net');
 
 const CachedYamaha = require('./CachedYamaha'); // Import CachedYamaha
 const YamahaZone = require('./YamahaZone.js');
@@ -18,6 +17,8 @@ const sysIds = {};
 
 const PLUGIN_NAME = 'homebridge-yamaha-home';
 const PLATFORM_NAME = 'yamaha-home';
+
+const SEARCH_RETRY_PERIOD = 60 * 1000; // How often to look again when no receiver was found
 
 module.exports = (api) => {
   api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, YamahaAVRPlatform);
@@ -72,6 +73,8 @@ class YamahaAVRPlatform {
     this.receiverCount = 0;
 
     this.newReceivers = [];
+    this.searchingAgain = false;
+    this.discoveryFinished = false;
 
     api.on('didFinishLaunching', this.didFinishLaunching);
   }
@@ -84,30 +87,31 @@ class YamahaAVRPlatform {
     }
     this.log('Getting Yamaha AVR devices.');
 
-    const browser = bonjour.find({ type: 'http' }, (service) => this.setupFromService(service));
+    this.searchForReceivers();
 
-    let timer;
     let timeElapsed = 0;
     const checkCyclePeriod = 5000;
 
-    // Process manually specified devices
-    Object.entries(this.manualAddresses).forEach(([name, address]) => {
-      this.setupFromService({ name, host: address, port: 80 });
-    });
-
     const timeoutFunction = () => {
       if (this.accessories.length >= this.expectedDevices || timeElapsed > this.discoveryTimeout * 1000) {
-        clearTimeout(timer);
-        browser.stop();
-        // ignore max-length on next line
-        this.log.success(`Discovery finished, found ${this.receiverCount} Yamaha AVR's and creating ${this.newReceivers.length} new HomeKit accessories.  Total accessories: ${this.accessories.length}`);
-        if (this.newReceivers.length) {
-          this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, this.newReceivers);
-        }
         if (!this.receiverCount) {
-          this.log.error('No Yamaha AVR devices found. Please check your configuration or setup.');
-          process.exit(1);
+          // The receiver may be off or still starting, so keep Homebridge running and look again
+          if (!this.searchingAgain) {
+            this.searchingAgain = true;
+            this.log.error('No Yamaha AVR devices found. Please check that your receiver is on and your configuration is correct. Looking again every minute.');
+          }
+          this.searchForReceivers();
+          setTimeout(timeoutFunction, SEARCH_RETRY_PERIOD);
+          return;
         }
+
+        this.discoveryFinished = true;
+        this.browser.stop();
+        // ignore max-length on next line
+        this.log.success(
+          `Discovery finished, found ${this.receiverCount} Yamaha AVR's and creating ${this.newReceivers.length} new HomeKit accessories.  Total accessories: ${this.accessories.length}`,
+        );
+        this.registerNewReceivers();
         this.statusTimer = setInterval(async () => {
           // debug('Checking status', this.accessories.length);
           for (const accessory of this.accessories) {
@@ -126,14 +130,29 @@ class YamahaAVRPlatform {
         }, 10000);
       } else {
         timeElapsed += checkCyclePeriod;
-        timer = setTimeout(timeoutFunction, checkCyclePeriod);
+        setTimeout(timeoutFunction, checkCyclePeriod);
       }
     };
 
-    timer = setTimeout(timeoutFunction, checkCyclePeriod);
-
-
+    setTimeout(timeoutFunction, checkCyclePeriod);
   };
+
+  searchForReceivers() {
+    this.browser?.stop();
+    this.browser = bonjour.find({ type: 'http' }, (service) => this.setupFromService(service));
+
+    // Process manually specified devices
+    Object.entries(this.manualAddresses).forEach(([name, address]) => {
+      this.setupFromService({ name, host: address, port: 80 });
+    });
+  }
+
+  registerNewReceivers() {
+    if (this.newReceivers.length) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, this.newReceivers);
+      this.newReceivers = [];
+    }
+  }
 
   configureAccessory(accessory) {
     this.log(`Configuring accessory: ${accessory.displayName}`);
@@ -141,9 +160,11 @@ class YamahaAVRPlatform {
   }
 
   setupFromService = async (service) => {
-    this.log('Taking a look at:', service.name, service.addresses);
+    // Repeated searches see the same devices every time, so only log those the first time
+    const logDetail = this.searchingAgain ? this.log.debug : this.log;
+    logDetail.call(this.log, 'Taking a look at:', service.name, service.addresses);
 
-    const ipv4Address = service.addresses?.find(ip.isV4Format);
+    const ipv4Address = service.addresses?.find(address => isIPv4(address));
     if (ipv4Address) {
       service.host = ipv4Address;
     }
@@ -153,20 +174,24 @@ class YamahaAVRPlatform {
     } // yamaha-nodejs only supports port 80
 
     const yamaha = new Yamaha(service.host);
-    const cachedYamaha = new CachedYamaha(yamaha, { stdTTL: 30, checkperiod: 60 }); // Cache wrapper
-    const yamahaProxy = cachedYamaha.createProxy(); // Cached proxy for API calls
 
     try {
-      const systemConfig = await yamahaProxy.getSystemConfig().catch(e => {
-        e; return null;
-      });
+      const systemConfig = await yamaha.getSystemConfig().catch(() => null);
       if (systemConfig?.YAMAHA_AV) {
+        const cachedYamaha = new CachedYamaha(yamaha, { stdTTL: 30, checkperiod: 60 }); // Cache wrapper
+        const yamahaProxy = cachedYamaha.createProxy(); // Cached proxy for API calls
         await this.createReceiver(service.name, yamahaProxy, systemConfig);
       } else {
-        this.log.warn(`Failed to fetch system config for ${service.name}. Not a Yamaha AVR.`);
+        const logFailure = this.searchingAgain ? this.log.debug : this.log.warn;
+        logFailure.call(this.log, `Failed to fetch system config for ${service.name}. Not a Yamaha AVR.`);
       }
     } catch (error) {
       this.log.error(`Error getting system config for ${service.name}:`, error);
+    }
+
+    // A slow receiver can finish after discovery has registered the others
+    if (this.discoveryFinished) {
+      this.registerNewReceivers();
     }
   };
 
@@ -248,21 +273,33 @@ class YamahaAVRPlatform {
 
     if (this.radioPresets) {
       const presets = await yamaha.getTunerPresetList();
+      const stations = new Set();
+      const names = new Set();
       for (const preset in presets) {
-        this.log('Adding preset %s - %s', preset, presets[preset].value, this.presetNum);
-        let accessory;
+        const station = presets[preset].value;
+        this.log('Adding preset %s - %s', preset, station, this.presetNum);
+
+        // Preset by number, or by whole-number frequency
+        let name = parseInt(this.presetNum ? preset : station).toString();
         if (!this.presetNum) {
-          // preset by frequency
-          accessory = new YamahaSwitch(this, presets[preset].value, yamaha, sysConfig, preset);
-        } else {
-          // Preset by number
-          accessory = new YamahaSwitch(this, preset, yamaha, sysConfig, preset);
+          if (stations.has(station)) {
+            this.log.info(`Skipping preset ${preset}, ${station} is already an earlier preset`);
+            continue;
+          }
+          stations.add(station);
+          if (names.has(name)) {
+            // 98.1 and 98.5 are both 98, so use the full frequency for the second one
+            name = Number.isInteger(station) ? station.toFixed(1) : station.toString();
+          }
+          names.add(name);
         }
+
+        const accessory = new YamahaSwitch(this, name, yamaha, sysConfig, preset);
         if (!this.accessories.find(x => x.UUID === accessory.UUID)) {
           this.newReceivers.push(accessory);
           this.accessories.push(accessory);
         } else {
-          this.log.info(`radioPresets for ${presets[preset].value} already exists`);
+          this.log.info(`radioPresets for ${station} already exists`);
         }
       }
     }

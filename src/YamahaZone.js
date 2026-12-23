@@ -16,6 +16,9 @@ class YamahaZone {
     this.maxVolume = this.config['max_volume'] || -10.0;
     this.gapVolume = this.maxVolume - this.minVolume;
 
+    this.playVolume = this.config['play_volume'];
+    this.setMainInputTo = this.config['setMainInputTo'];
+
     this.zone = zone;
     this.zoneNameMap = this.config['zone_name_map'] || {};
     this.name = this.zoneNameMap[name] || name;

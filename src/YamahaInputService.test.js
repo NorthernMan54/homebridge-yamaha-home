@@ -147,7 +147,7 @@ describe('YamahaInputService', () => {
 
   describe('getAccessory', () => {
     it('should create a new accessory if it does not exist', () => {
-      const service = new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
+      new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
 
       expect(externalContext.api.platformAccessory).toHaveBeenCalled();
       expect(externalContext.api.hap.uuid.generate).toHaveBeenCalled();
@@ -157,14 +157,14 @@ describe('YamahaInputService', () => {
       const existingAccessory = { ...mockAccessory, UUID: 'test-uuid' };
       externalContext.accessories = [existingAccessory];
 
-      const service = new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
+      new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
 
       expect(externalContext.api.platformAccessory).not.toHaveBeenCalled();
     });
 
     it('should set accessory context correctly', () => {
       externalContext.accessories = [mockAccessory];
-      const service = new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
+      new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
 
       expect(mockAccessory.context.yamaha).toBe(yamaha);
       expect(mockAccessory.context.zone).toBe(1);
@@ -174,7 +174,7 @@ describe('YamahaInputService', () => {
 
   describe('getServices', () => {
     it('should configure information service correctly', () => {
-      const service = new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
+      new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
 
       expect(mockService.setCharacteristic).toHaveBeenCalledWith('Name', 'Test Input');
       expect(mockService.setCharacteristic).toHaveBeenCalledWith('Manufacturer', 'yamaha-home');
@@ -183,7 +183,7 @@ describe('YamahaInputService', () => {
     });
 
     it('should setup switch characteristic with onSet handler', () => {
-      const service = new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
+      new YamahaInputService(externalContext, 'Test Input', yamaha, sysConfig);
 
       expect(mockCharacteristic.onSet).toHaveBeenCalled();
     });
@@ -246,7 +246,7 @@ describe('YamahaInputService', () => {
       serviceInstance.maxVolume = externalContext.config.max_volume || -10.0;
       serviceInstance.gapVolume = serviceInstance.maxVolume - serviceInstance.minVolume;
 
-      mockAccessory.context = { yamaha, zone: 1, updateStatus: [] };
+      mockAccessory.context = { yamaha, zone: 1, updateStatus: [], setInputTo: 'HDMI2' };
     });
 
     it('should update Switch service status correctly', async () => {
